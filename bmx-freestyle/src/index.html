@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>BMX Freestyle</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ux: calc(100vw / 393); --uy: calc(100vh / 852); --s: 1; --top-k: 68; --row2-k: 52; --bot-k: 196;
+    --snap-top: calc(var(--top-k) * var(--uy) + env(safe-area-inset-top, 0px));
+    --snap-bot: calc(var(--bot-k) * var(--uy) + env(safe-area-inset-bottom, 0px)); }
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#2a2f38;
+    touch-action:none; overscroll-behavior:none; -webkit-user-select:none; user-select:none;
+    -webkit-touch-callout:none; font-family:Impact,'Arial Black','Helvetica Neue',sans-serif; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .ink { color:#f4f7ff; font-style:italic; letter-spacing:.04em;
+    text-shadow:2px 2px 0 #1b2a6b, -1px -1px 0 #1b2a6b, 1px -1px 0 #1b2a6b, -1px 1px 0 #1b2a6b; }
+
+  /* Top-center cluster: timer -> special bar -> score (Snap staircase, centered corridor) */
+  #hud { position:fixed; left:0; right:0; top:var(--snap-top); display:flex; flex-direction:column;
+    align-items:center; pointer-events:none; z-index:5; transform:scale(var(--s)); transform-origin:top center; }
+  #timer { font-family:'Courier New',monospace; font-weight:900; font-size:26px; line-height:1; color:#ff2b2b;
+    letter-spacing:.06em; text-shadow:0 0 6px rgba(255,30,30,.7), 2px 2px 0 #3a0000; }
+  #timer.low { animation:tlow .5s steps(1) infinite; }
+  @keyframes tlow { 50% { opacity:.25; } }
+  #special { width:100px; height:6px; margin:5px 0 4px; background:rgba(10,14,30,.75);
+    border:1.5px solid #1b2a6b; outline:1px solid rgba(255,255,255,.35); transform:skewX(-14deg); }
+  #special i { display:block; height:100%; width:0; background:linear-gradient(90deg,#1f8f3a,#58d23c 70%,#c8f04a); transition:width .25s; }
+  #special.full i { background:linear-gradient(90deg,#d99a12,#ffd23f,#fff3a8); animation:spfull .35s infinite alternate; }
+  @keyframes spfull { to { filter:brightness(1.5); } }
+  #score { font-size:24px; line-height:1; margin-top:2px; }
+
+  /* Row 2 side readouts (aligned with Snap's info/flash icons) */
+  .side { position:fixed; top:calc(var(--snap-top) + var(--row2-k) * var(--uy)); pointer-events:none; z-index:5;
+    font-size:15px; transform:scale(var(--s)); }
+  #speedbox { left:calc(53 * var(--ux)); transform-origin:top left; }
+  #bestbox { right:calc(56 * var(--ux)); transform-origin:top right; text-align:right; }
+  .side small { display:block; font-size:9px; color:#dfe8ff; letter-spacing:.1em; }
+
+  /* Trick popup + controls hint, stacked above the Lens carousel */
+  #trick { position:fixed; left:0; right:0; top:calc(var(--snap-top) + 112 * var(--uy)); text-align:center;
+    opacity:0; transition:opacity .25s; pointer-events:none; z-index:6; font-style:italic; letter-spacing:.06em; }
+  #trick-name { font-size:18px; color:#f4f7ff; text-shadow:2px 2px 0 #111, -1px -1px 0 #111, 1px -1px 0 #111, -1px 1px 0 #111; }
+  #trick-pts { font-size:26px; color:#ffd23f; margin-top:2px; text-shadow:2px 2px 0 #4a2a00, -1px -1px 0 #4a2a00, 1px -1px 0 #4a2a00, -1px 1px 0 #4a2a00; }
+  #trick.pop #trick-pts { animation:tpop .25s ease-out; }
+  @keyframes tpop { from { transform:scale(1.5); } to { transform:scale(1); } }
+  #hint { position:fixed; left:0; right:0; margin-inline:auto; width:fit-content; bottom:calc(var(--snap-bot) + 124 * var(--uy));
+    padding:7px 14px; border-radius:18px; background:rgba(10,14,30,.6); border:1.5px solid rgba(255,255,255,.18);
+    color:#fff; font-family:'Helvetica Neue',Arial,sans-serif; font-weight:700; font-size:11px; letter-spacing:.04em;
+    pointer-events:none; z-index:6; transform:scale(var(--s)); transform-origin:bottom center;
+    text-align:center; line-height:1.5; animation:hintfade 12s forwards; }
+  @keyframes hintfade { 0%, 85% { opacity:1; } 100% { opacity:0; } }
+  /* Controls inside Snap's bottom HUD band (y 540..660): joystick bottom-left, trick pad bottom-right */
+  #stick { position:fixed; left:calc(12 * var(--ux)); bottom:calc(var(--snap-bot) + 6 * var(--uy)); width:108px; height:108px;
+    border-radius:50%; background:radial-gradient(circle, rgba(10,14,30,.2), rgba(10,14,30,.6)); border:2px solid rgba(255,255,255,.25);
+    z-index:7; touch-action:none; transform:scale(var(--s)); transform-origin:bottom left; }
+  #stick span { position:absolute; color:rgba(255,255,255,.55); font-size:12px; pointer-events:none; }
+  #knob { position:absolute; left:50%; top:50%; width:48px; height:48px; margin:-24px 0 0 -24px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #fff6c8, #ffd23f 55%, #c98a10); box-shadow:0 2px 6px rgba(0,0,0,.5); pointer-events:none; }
+  #pad { position:fixed; right:calc(12 * var(--ux)); bottom:calc(var(--snap-bot) + 8 * var(--uy)); display:flex; align-items:flex-end; gap:10px;
+    z-index:7; transform:scale(var(--s)); transform-origin:bottom right; }
+  .pb { width:50px; height:50px; border-radius:50%; border:2px solid #ffd23f; background:rgba(10,14,30,.62); color:#fff; padding:0;
+    font:italic 900 10px/1.05 Impact,'Arial Black',sans-serif; letter-spacing:.03em; text-shadow:1px 1px 0 #000;
+    touch-action:none; -webkit-tap-highlight-color:transparent; transition:transform .06s, filter .06s; }
+  #trickwrap { position:relative; margin-bottom:38px; }
+  .pb.trick { width:64px; height:64px; font-size:14px; border-width:3px; }
+  .pb.trick small { display:block; font-size:8px; letter-spacing:.12em; color:#ffd23f; margin-top:2px; }
+  /* Radial trick menu: hold TRICK, slide onto a trick, release */
+  .sat { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; text-align:center; box-sizing:border-box;
+    background:rgba(10,14,30,.8); border:2px solid #ffd23f; color:#fff; font:italic 900 10px/1.05 Impact,'Arial Black',sans-serif;
+    text-shadow:1px 1px 0 #000; pointer-events:none; opacity:0; transform:scale(.3);
+    transition:transform .12s ease-out, opacity .12s, background .08s; }
+  #trickwrap.open .sat { opacity:1; transform:translate(calc(var(--x) * 1px), calc(var(--y) * 1px)); }
+  #trickwrap.open .sat.sel { background:#ffd23f; color:#1b1b2f; text-shadow:none;
+    transform:translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(1.2); }
+  .pb.jump { width:84px; height:84px; border:3px solid #fff; font-size:18px;
+    background:radial-gradient(circle at 35% 30%, #ff8a5b, #e2401c 60%, #a5260c); }
+  .pb.active { transform:scale(.88); filter:brightness(1.4); }
+  body:not([data-state="run"]) #stick, body:not([data-state="run"]) #pad { display:none; }
+  #wipe { position:fixed; top:36%; left:0; right:0; text-align:center; color:#ff5f4a; font-size:32px; font-weight:900;
+    letter-spacing:.05em; opacity:0; z-index:6; text-shadow:0 2px 10px #000; transition:opacity .18s;
+    transform:rotate(-3deg); pointer-events:none; }
+  #fade { position:fixed; inset:0; background:#0e1116; opacity:0; pointer-events:none; transition:opacity .22s; z-index:15; }
+
+  /* Title / results overlays */
+  .panel { position:fixed; inset:0; z-index:12; display:none; flex-direction:column; align-items:center; justify-content:center;
+    padding-bottom:calc(var(--snap-bot) * .45); background:linear-gradient(180deg, rgba(10,12,20,.35), rgba(10,12,20,.15) 45%, rgba(10,12,20,.55)); }
+  body[data-state="title"] #title, body[data-state="over"] #over { display:flex; }
+  body:not([data-state="run"]) #hud, body:not([data-state="run"]) .side, body:not([data-state="run"]) #hint { display:none; }
+  .logo { transform:rotate(-6deg) scale(var(--s)); text-align:center; line-height:.86; }
+  .logo .l1 { font-size:86px; font-style:italic; color:#ffd23f; letter-spacing:.02em;
+    text-shadow:4px 4px 0 #d9481f, 8px 8px 0 #1b1b2f, -2px -2px 0 #1b1b2f, 2px -2px 0 #1b1b2f, -2px 2px 0 #1b1b2f; }
+  .logo .l2 { font-size:40px; font-style:italic; color:#fff; letter-spacing:.08em; margin-top:6px;
+    text-shadow:3px 3px 0 #1b2a6b, -2px -2px 0 #1b1b2f, 2px -2px 0 #1b1b2f, -2px 2px 0 #1b1b2f; }
+  .logo .bar { height:8px; margin:10px auto 0; width:86%; background:linear-gradient(90deg,#3dd6c6,#ffd23f,#ff6b3d); transform:skewX(-20deg); }
+  .tap { margin-top:38px; font-size:22px; color:#fff; letter-spacing:.12em; animation:pulse 1s ease-in-out infinite alternate;
+    text-shadow:2px 2px 0 #111; }
+  @keyframes pulse { from { opacity:.45; transform:scale(.96); } to { opacity:1; transform:scale(1.03); } }
+  .sub { margin-top:10px; font-size:14px; color:#dfe8ff; letter-spacing:.1em; font-style:italic; text-shadow:1px 1px 0 #111; }
+  #over-head { font-size:44px; color:#ff4b3a; font-style:italic; transform:rotate(-4deg); text-shadow:3px 3px 0 #1b1b2f; }
+  #over-score { font-size:64px; margin-top:8px; }
+  #over-rank { font-size:30px; color:#ffd23f; font-style:italic; letter-spacing:.1em; text-shadow:2px 2px 0 #4a2a00; }
+  .lb-btn { display:none; margin-top:22px; padding:10px 20px; border-radius:24px; border:2px solid rgba(255,255,255,.35);
+    background:rgba(255,210,63,.18); color:#ffd23f; font-family:inherit; font-size:15px; letter-spacing:.08em; font-style:italic;
+    transform:scale(var(--s)); -webkit-tap-highlight-color:transparent; }
+  body.has-lb .lb-btn { display:block; }
+  #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; color:#fff;
+    background:#2a2f38; z-index:20; flex-direction:column; gap:12px; transition:opacity .4s; font-style:italic; letter-spacing:.1em; }
+  #bar { width:180px; height:5px; background:rgba(255,255,255,.15); transform:skewX(-20deg); }
+  #bar i { display:block; height:100%; width:0; background:#ffd23f; }
+</style>
+<script src="./snap-ui-sync.js"></script>
+<script src="./snap-api.js"></script>
+</head>
+<body data-state="title">
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="timer">2:00</div>
+  <div id="special"><i></i></div>
+  <div id="score" class="ink">0</div>
+</div>
+<div class="side ink" id="speedbox"><small>SPEED</small><span id="speed">0 km/h</span></div>
+<div class="side ink" id="bestbox"><small>BEST</small><span id="best">0</span></div>
+<div id="trick"><div id="trick-name"></div><div id="trick-pts"></div></div>
+<div id="hint">STICK ▲ PEDAL · ◀▶ STEER · ▼ BRAKE<br>HOLD TRICK · SLIDE TO A TRICK · RELEASE</div>
+<div id="stick"><span style="left:46px;top:4px">▲</span><span style="left:46px;bottom:4px">▼</span><span style="left:6px;top:46px">◀</span><span style="right:6px;top:46px">▶</span><div id="knob"></div></div>
+<div id="pad">
+  <div id="trickwrap">
+    <div class="sat" data-trick="XUp" style="--x:-78;--y:-16">X-UP</div>
+    <div class="sat" data-trick="Barspin" style="--x:-44;--y:-70">BAR<br>SPIN</div>
+    <div class="sat" data-trick="NoHander" style="--x:18;--y:-80">NO<br>HAND</div>
+    <div class="sat" data-trick="Tabletop" style="--x:70;--y:-44">TABLE<br>TOP</div>
+    <button class="pb trick" id="b-trick" type="button">TRICK<small>HOLD</small></button>
+  </div>
+  <button class="pb jump" id="jump" type="button">JUMP</button>
+</div>
+<div id="wipe"></div>
+<div id="fade"></div>
+<div class="panel" id="title">
+  <div class="logo"><div class="l1">BMX</div><div class="l2">FREESTYLE</div><div class="bar"></div></div>
+  <div class="tap">TAP TO RIDE</div>
+  <div class="sub" id="title-best"></div>
+  <button class="lb-btn" type="button">🏆 LEADERBOARD</button>
+</div>
+<div class="panel" id="over">
+  <div id="over-head">TIME'S UP!</div>
+  <div id="over-score" class="ink">0</div>
+  <div id="over-rank">ROOKIE</div>
+  <div class="sub" id="over-best"></div>
+  <button class="lb-btn" id="lb-btn" type="button">🏆 LEADERBOARD</button>
+  <div class="tap">TAP TO RIDE AGAIN</div>
+</div>
+<div id="loading"><div>LOADING…</div><div id="bar"><i></i></div></div>
+<script type="module" src="./bundle.js"></script>
+</body>
+</html>
